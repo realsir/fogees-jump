@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Fogees Jump</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css?family=Press+Start+2P&display=swap" rel="stylesheet">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw; height: 100vh;
+      background: #ff8000;
+      overflow: hidden;
+      font-family: 'Press Start 2P', cursive;
+      color: #fff;
+      user-select: none;
+    }
+    #welcomeScreen, #mainGame {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #ff8000;
+      transition: opacity 0.7s;
+    }
+    #welcomeScreen {
+      flex-direction: column; z-index: 2;
+    }
+    .char-select { margin-top: 20px; }
+    .char-btn {
+      background: transparent;
+      border: 3px solid #fff;
+      margin: 0 14px;
+      border-radius: 14px;
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color 0.2s;
+      width: 96px; height: 96px;
+      display: inline-block;
+    }
+    .char-btn.selected { border-color: #ffc300; }
+    .start-btn {
+      margin: 32px;
+      padding: 22px 68px;
+      font-size: 1.2em;
+      background: #ff8000;
+      color: #fff;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 2px 18px #0005;
+      transition: background 0.2s;
+    }
+    .start-btn:hover { background: #ffa84c; }
+    #mainGame { display: none; flex-direction: column; z-index: 3; }
+    #scoreCounter {
+      font-size: 2em;
+      position: absolute;
+      left: 64px; top: 54px;
+      background: #ffa84c;
+      color: #fff;
+      border-radius: 13px;
+      padding: 17px 36px;
+      box-shadow: 0 1px 10px #ffc300cc;
+      z-index: 5; pointer-events: none;
+    }
+    #gameCanvas {
+      display: block;
+      position: absolute;
+      top: 0; left: 0; width: 100vw; height: 100vh;
+      background: #ff8000;
+      z-index: 4;
+    }
+    #gameOverBox {
+      display: none;
+      position: absolute;
+      top: 45%; left: 50%; transform: translate(-50%, -50%);
+      min-width: 350px;
+      background: #ff8000ee;
+      color: #fff;
+      border-radius: 36px;
+      padding: 60px 30px;
+      font-size: 2em;
+      z-index: 10;
+      box-shadow: 0 0 30px #ffc300cc;
+      text-align: center;
+    }
+    #gameOverBox .start-btn { margin-top: 26px;font-size: 1.5em;}
+  </style>
+</head>
+<body>
+
+<div id="welcomeScreen">
+    <div style="text-align: center">
+      <h1 style="font-size:3em;margin-bottom:20px;">Welcome to Fogees Jump!</h1>
+      <p style="font-size:1.2em;margin-bottom:24px;">Just jump as high as you can and dodge the flames.</p>
+      <div class="char-select">
+        <span style="font-size:1.2em;">Select your character:</span><br>
+        <button class="char-btn selected" data-char="1"><img src="1.png" style="width:80px;height:80px;"></button>
+        <button class="char-btn" data-char="2"><img src="2.png" style="width:80px;height:80px;"></button>
+        <button class="char-btn" data-char="3"><img src="3.png" style="width:80px;height:80px;"></button>
+      </div>
+      <button class="start-btn" id="startBtn">Start Game</button>
+    </div>
+</div>
+
+<div id="mainGame">
+    <div id="scoreCounter">Score: 0</div>
+    <canvas id="gameCanvas"></canvas>
+    <div id="gameOverBox">
+      <div>Game Over!</div>
+      <div id="finalScore" style="margin-bottom:24px;"></div>
+      <button class="start-btn" id="restartBtn">Restart</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let width = window.innerWidth;
+let height = window.innerHeight;
+canvas.width = width;
+canvas.height = height;
+
+window.addEventListener('resize', () => {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+  if (gameStarted) startGame();
+});
+
+let charIdx = 1;
+let characterImgs = [];
+let platformImg = new Image();
+platformImg.src = '4.png';
+let enemyImg = new Image();
+enemyImg.src = '5.png';
+let platformRatio = 1;
+
+platformImg.onload = () => { platformRatio = platformImg.width / platformImg.height; };
+
+let gameStarted = false;
+let score = 0;
+let player, platforms, enemies, gravity, keys;
+let gameOver = false;
+
+const playerSize = () => Math.floor(height / 14);
+const platformH = () => Math.floor(height / 8);
+const platformW = () => Math.floor(platformH() * platformRatio);
+const enemySize = () => Math.floor(height / 14);
+
+document.querySelectorAll('.char-btn').forEach(btn => {
+  btn.onclick = function () {
+    document.querySelectorAll('.char-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    charIdx = +btn.dataset.char;
+  };
+});
+
+document.getElementById('startBtn').onclick = () => {
+  document.getElementById('welcomeScreen').style.opacity = '0';
+  setTimeout(() => {
+    document.getElementById('welcomeScreen').style.display = 'none';
+    document.getElementById('mainGame').style.display = 'flex';
+    startGame();
+  }, 700);
+};
+
+document.getElementById('restartBtn').onclick = startGame;
+
+function loadCharacters() {
+  for (let i = 1; i <= 3; i++) {
+    let img = new Image();
+    img.src = `${i}.png`;
+    characterImgs[i] = img;
+  }
+}
+loadCharacters();
+
+function generatePlatforms() {
+  let plats = [];
+  let platInterval = Math.floor(height / 8);
+  for (let i = 0; i < Math.floor(height / 70); i++) {
+    plats.push({
+      x: Math.random() * (width - platformW()),
+      y: height - i * platInterval - platformH(),
+      w: platformW(),
+      h: platformH()
+    });
+  }
+  return plats;
+}
+
+function startGame() {
+  width = window.innerWidth;
+  height = window.innerHeight;
+  canvas.width = width;
+  canvas.height = height;
+
+  score = 0;
+  gameOver = false;
+  document.getElementById('gameOverBox').style.display = 'none';
+  document.getElementById('scoreCounter').textContent = 'Score: 0';
+  gameStarted = true;
+  platforms = generatePlatforms();
+
+  let basePlat = platforms[0];
+  player = {
+    x: basePlat.x + basePlat.w / 2 - playerSize() / 2,
+    y: basePlat.y - playerSize(),
+    w: playerSize(),
+    h: playerSize(),
+    vy: 0,
+    jump: -Math.floor(height / 35), 
+    alive: true
+  };
+  gravity = Math.max(0.4, height / 2500); 
+  keys = {};
+  enemies = [];
+  requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener('keydown', (e) => {
+  keys[e.key] = true;
+});
+document.addEventListener('keyup', (e) => {
+  keys[e.key] = false;
+});
+
+function spawnEnemy() {
+  if (!gameStarted || gameOver) return;
+  enemies.push({
+    x: Math.random() * (width - enemySize()),
+    y: -enemySize(),
+    w: enemySize(),
+    h: enemySize(),
+    vy: Math.max(height / 220, 5 + Math.random() * 2)
+  });
+}
+setInterval(() => {
+  if (gameStarted && !gameOver)
+    spawnEnemy();
+}, Math.random() * 700 + 900);
+
+function gameLoop() {
+  ctx.clearRect(0, 0, width, height);
+
+
+  platforms.forEach(p => {
+    let imgW = platformW(), imgH = platformH();
+    let centerX = p.x + p.w / 2;
+    let centerY = p.y + p.h / 2;
+    ctx.drawImage(platformImg, centerX - imgW / 2, centerY - imgH / 2, imgW, imgH);
+  });
+
+
+  ctx.drawImage(characterImgs[charIdx], player.x, player.y, player.w, player.h);
+
+  player.vy += gravity;
+  player.y += player.vy;
+
+  if (keys['ArrowLeft'] || keys['a'] || keys['A']) player.x -= Math.max(9, width/120);
+  if (keys['ArrowRight'] || keys['d'] || keys['D']) player.x += Math.max(9, width/120);
+
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > width) player.x = width - player.w;
+
+  platforms.forEach(p => {
+    let imgW = platformW(), imgH = platformH();
+    let centerX = p.x + p.w / 2;
+    let centerY = p.y + p.h / 2;
+    let platLeft = centerX - imgW / 2;
+    let platRight = centerX + imgW / 2;
+    let platTop = centerY - imgH / 2;
+    let platBottom = centerY + imgH / 2;
+    if (
+      player.vy > 0 &&
+      player.x + player.w > platLeft &&
+      player.x < platRight &&
+      player.y + player.h > platTop &&
+      player.y + player.h - player.vy < platBottom
+    ) {
+      player.vy = player.jump;
+      score++;
+      document.getElementById('scoreCounter').textContent = 'Score: ' + score;
+    }
+  });
+
+  if (player.y < height / 3) {
+    const delta = (height / 3 - player.y) / 2; 
+    player.y += delta;
+    platforms.forEach(p => p.y += delta);
+    enemies.forEach(e => e.y += delta);
+  }
+
+  platforms.forEach((p, i) => {
+    if (p.y > height) {
+      platforms[i] = {
+        x: Math.random() * (width - platformW()),
+        y: p.y - height - platformH(),
+        w: platformW(),
+        h: platformH()
+      };
+    }
+  });
+
+  enemies.forEach(e => {
+    e.y += e.vy;
+    ctx.drawImage(enemyImg, e.x, e.y, e.w, e.h);
+    if (
+      player.x + player.w > e.x &&
+      player.x < e.x + e.w &&
+      player.y + player.h > e.y &&
+      player.y < e.y + e.h
+    ) {
+      endGame();
+    }
+  });
+  enemies = enemies.filter(e => e.y < height + enemySize());
+
+  if (player.y > height) {
+    endGame();
+  }
+
+  if (!gameOver) requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  gameOver = true;
+  document.getElementById('finalScore').textContent = 'Score: ' + score;
+  document.getElementById('gameOverBox').style.display = 'block';
+  gameStarted = false;
+}
+</script>
+</body>
+</html>
